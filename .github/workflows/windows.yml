@@ -1,0 +1,80 @@
+name: Windows build
+
+on:
+  push:
+    branches: [windows-port, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-openssl
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-brotli
+
+      - name: Put MinGW GCC on PATH
+        shell: pwsh
+        run: |
+          "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "CC=gcc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AR=ar" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gnu
+
+      - name: Build bareweb
+        run: cargo build --release --target x86_64-pc-windows-gnu -p bareweb-cli
+
+      - name: Bundle DLLs
+        shell: pwsh
+        run: |
+          $dist = "dist"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          Copy-Item target/x86_64-pc-windows-gnu/release/bareweb.exe $dist
+          $lines = & "C:\msys64\usr\bin\bash.exe" -lc "ldd target/x86_64-pc-windows-gnu/release/bareweb.exe"
+          $lines | ForEach-Object {
+            if ($_ -match '(\S*mingw64/bin/[^ ]+\.dll)') {
+              Copy-Item $Matches[1] (Join-Path $dist (Split-Path $Matches[1] -Leaf)) -Force
+            }
+          }
+          Get-ChildItem $dist | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Output
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Get-Location)\dist;$env:PATH"
+          .\dist\bareweb.exe --version
+          $out = .\dist\bareweb.exe --headless --dump markdown https://example.org
+          if (-not ($out -match "Example Domain")) { Write-Error "Unexpected dump output: $out"; exit 1 }
+          $json = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
+          $mcp = $json | .\dist\bareweb.exe mcp | Select-Object -First 1
+          if (-not ($mcp -match '"protocolVersion"')) { Write-Error "MCP handshake failed: $mcp"; exit 1 }
+          Write-Output "Smoke tests passed"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bareweb-windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

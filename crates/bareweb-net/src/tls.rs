@@ -6,7 +6,10 @@ use std::ffi::{CStr, CString};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpStream};
 use std::os::raw::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
+#[cfg(unix)]
 use std::os::unix::io::AsRawFd;
+#[cfg(windows)]
+use std::os::windows::io::AsRawSocket;
 use std::ptr;
 use std::sync::{Mutex, OnceLock};
 
@@ -256,7 +259,10 @@ pub fn connect(stream: TcpStream, host: &str) -> Result<TlsStream> {
             }
         }
 
+        #[cfg(unix)]
         let fd = tls._stream.as_raw_fd();
+        #[cfg(windows)]
+        let fd = tls._stream.as_raw_socket() as c_int;
         if SSL_set_fd(tls.ssl, fd) != 1 {
             return Err(NetError::TlsError(last_openssl_error("SSL_set_fd")));
         }

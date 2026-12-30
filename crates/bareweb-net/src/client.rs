@@ -2,7 +2,10 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+#[cfg(unix)]
 use std::os::unix::io::AsRawFd;
+#[cfg(windows)]
+use std::os::windows::io::AsRawSocket;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -599,7 +602,10 @@ impl HttpClient {
         stream.set_read_timeout(Some(timeout))?;
         stream.set_write_timeout(Some(timeout))?;
         let _ = stream.set_nodelay(true);
+        #[cfg(unix)]
         let fd = stream.as_raw_fd();
+        #[cfg(windows)]
+        let fd = stream.as_raw_socket() as i32;
         set_tcp_quickack(fd);
 
         let raw: Box<dyn ReadWrite> = if is_tls {

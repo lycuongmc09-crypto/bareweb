@@ -1,6 +1,10 @@
 //! `bareweb` — minimal, zero-Google, privacy-first browser CLI & AI-agent engine.
 
 mod args;
+#[cfg(unix)]
+mod gui;
+#[cfg(not(unix))]
+#[path = "gui_stub.rs"]
 mod gui;
 mod interactive;
 mod render;
