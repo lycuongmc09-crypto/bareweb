@@ -32,8 +32,9 @@ jobs:
         shell: pwsh
         run: |
           "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "CC=gcc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "AR=ar" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CC=C:\msys64\mingw64\bin\gcc.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AR=C:\msys64\mingw64\bin\ar.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=C:\msys64\mingw64\bin\x86_64-w64-mingw32-gcc.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -44,7 +45,11 @@ jobs:
           key: windows-gnu
 
       - name: Build bareweb
-        run: cargo build --release --target x86_64-pc-windows-gnu -p bareweb-cli
+        shell: pwsh
+        run: |
+          Get-ChildItem C:\msys64\mingw64\lib\libssl*,C:\msys64\mingw64\lib\libcrypto*,C:\msys64\mingw64\lib\libbrotli*,C:\msys64\mingw64\bin\libssl*,C:\msys64\mingw64\bin\libcrypto* -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+          where.exe gcc
+          cargo build --release --target x86_64-pc-windows-gnu -p bareweb-cli
 
       - name: Bundle DLLs
         shell: pwsh
