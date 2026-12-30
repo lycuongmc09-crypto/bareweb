@@ -107,6 +107,11 @@ extern "C" {
         ipasc: *const c_char,
     ) -> c_int;
     fn X509_verify_cert_error_string(n: c_long) -> *const c_char;
+    fn SSL_CTX_load_verify_locations(
+        ctx: *mut SSL_CTX,
+        cafile: *const c_char,
+        capath: *const c_char,
+    ) -> c_int;
     fn ERR_get_error() -> c_ulong;
     fn ERR_clear_error();
     fn ERR_error_string_n(e: c_ulong, buf: *mut c_char, len: usize);
@@ -135,6 +140,25 @@ impl Drop for SharedSslSession {
 fn tls_session_cache() -> &'static Mutex<HashMap<String, SharedSslSession>> {
     static CACHE: OnceLock<Mutex<HashMap<String, SharedSslSession>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[cfg(windows)]
+fn bundled_ca_path() -> Option<std::path::PathBuf> {
+    if let Ok(p) = std::env::var("SSL_CERT_FILE") {
+        let pb = std::path::PathBuf::from(p);
+        if pb.is_file() {
+            return Some(pb);
+        }
+    }
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    for name in ["ca-bundle.crt", "cacert.pem", "certs\\ca-bundle.crt"] {
+        let p = dir.join(name);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
 }
 
 fn shared_ssl_ctx() -> Result<*mut SSL_CTX> {
@@ -173,6 +197,14 @@ fn shared_ssl_ctx() -> Result<*mut SSL_CTX> {
             let err = last_openssl_error("SSL_CTX_set_default_verify_paths");
             SSL_CTX_free(ctx);
             return Err(err);
+        }
+
+        // Windows has no OpenSSL-style system CA directory; load a bundled CA file next to the exe.
+        #[cfg(windows)]
+        if let Some(ca) = bundled_ca_path() {
+            if let Ok(cpath) = CString::new(ca.to_string_lossy().to_string()) {
+                let _ = SSL_CTX_load_verify_locations(ctx, cpath.as_ptr(), ptr::null());
+            }
         }
 
         // Strict certificate chain verification; never disable.

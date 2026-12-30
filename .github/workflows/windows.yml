@@ -24,6 +24,7 @@ jobs:
         with:
           msystem: MINGW64
           install: >-
+            ca-certificates
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-openssl
             mingw-w64-x86_64-zlib
@@ -69,6 +70,9 @@ jobs:
               if (Test-Path $src) { Copy-Item $src $dist -Force }
             }
           }
+          $ca = Join-Path $env:MSYS2_ROOT "etc\ssl\certs\ca-bundle.crt"
+          if (Test-Path $ca) { Copy-Item $ca "$dist\ca-bundle.crt" -Force }
+          else { Invoke-WebRequest -Uri "https://curl.se/ca/cacert.pem" -OutFile "$dist\ca-bundle.crt" }
           Get-ChildItem $dist | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Output
           exit 0
 
