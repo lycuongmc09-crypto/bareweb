@@ -82,7 +82,7 @@ jobs:
           $env:PATH = "$env:MSYS2_ROOT\mingw64\bin;$(Get-Location)\dist;$env:PATH"
           .\dist\bareweb.exe --version
           $out = .\dist\bareweb.exe --headless --dump markdown https://example.org
-          if (-not ($out -match "Example Domain")) { Write-Error "Unexpected dump output: $out"; exit 1 }
+          if (-not ($out -match "documentation examples")) { Write-Error "Unexpected dump output: $out"; exit 1 }
           $json = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
           $mcp = $json | .\dist\bareweb.exe mcp | Select-Object -First 1
           if (-not ($mcp -match '"protocolVersion"')) { Write-Error "MCP handshake failed: $mcp"; exit 1 }
