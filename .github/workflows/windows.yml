@@ -59,7 +59,10 @@ jobs:
           $dist = "dist"
           New-Item -ItemType Directory -Force $dist | Out-Null
           Copy-Item target/x86_64-pc-windows-gnu/release/bareweb.exe $dist
-          $lines = & "$env:MSYS2_ROOT\usr\bin\bash.exe" -lc "ldd target/x86_64-pc-windows-gnu/release/bareweb.exe"
+          $cwd = (Get-Location).Path
+          $msys = "/" + $cwd.Substring(0,1).ToLower() + ($cwd.Substring(2) -replace '\\','/')
+          $lines = & "$env:MSYS2_ROOT\usr\bin\bash.exe" -lc "ldd '$msys/dist/bareweb.exe'"
+          $lines | Write-Output
           $lines | ForEach-Object {
             if ($_ -match 'mingw64/bin/([^/ ]+\.dll)') {
               $src = Join-Path $env:MSYS2_ROOT ("mingw64\bin\" + $Matches[1])
@@ -67,6 +70,7 @@ jobs:
             }
           }
           Get-ChildItem $dist | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Output
+          exit 0
 
       - name: Smoke test
         shell: pwsh
